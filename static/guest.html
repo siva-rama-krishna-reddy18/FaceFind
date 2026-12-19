@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Find your photos</title>
+<link rel="stylesheet" href="/static/style.css">
+<script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js"></script>
+<script src="/static/face.js"></script>
+</head>
+<body>
+<div class="wrap narrow">
+  <h1 id="eventName">Find your photos</h1>
+  <p class="muted">Take a quick selfie and we'll show you every photo you're in.</p>
+
+  <!-- Step 1: selfie -->
+  <div class="card" id="selfieCard">
+    <div class="camera">
+      <video id="video" playsinline muted class="hidden"></video>
+      <img id="preview" class="hidden" alt="Your selfie">
+      <div class="oval" id="oval"></div>
+    </div>
+
+    <label class="consent">
+      <input type="checkbox" id="consent">
+      <span>I agree to my selfie being scanned to find my photos. The selfie stays on my phone
+        and is not uploaded or saved; only a face-match code is sent to search this event.</span>
+    </label>
+
+    <div class="row" id="camButtons">
+      <button class="block" id="startCam">Open camera</button>
+    </div>
+    <div class="row hidden" id="shootButtons">
+      <button class="block" id="snap">Take selfie</button>
+    </div>
+    <p style="text-align:center;margin:12px 0 0">
+      <label class="muted" style="cursor:pointer;text-decoration:underline">
+        or upload a photo of yourself
+        <input type="file" id="fileInput" accept="image/*" capture="user" hidden>
+      </label>
+    </p>
+    <div class="status" id="status"></div>
+  </div>
+
+  <!-- Step 2: results -->
+  <div id="results" class="hidden">
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <h2 style="margin:0" id="resultTitle"></h2>
+        <button class="secondary" id="retry">Try again</button>
+      </div>
+      <div class="grid" id="grid"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const slug = location.pathname.split("/").filter(Boolean).pop();
+let stream = null;
+
+fetch(`/api/events/${slug}`).then(r => r.json()).then(ev => {
+  if (ev.name) { $("eventName").textContent = ev.name; document.title = `${ev.name} – find your photos`; }
+});
+loadFaceModels(); // start downloading in the background
+
+function setStatus(text, isError = false) {
+  $("status").textContent = text;
+  $("status").className = "status" + (isError ? " error" : "");
+}
+
+function needConsent() {
+  if ($("consent").checked) return false;
+  setStatus("Please tick the box above first.", true);
+  return true;
+}
+
+$("startCam").onclick = async () => {
+  if (needConsent()) return;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: "user", width: { ideal: 960 }, height: { ideal: 1280 } }, audio: false,
+    });
+    const v = $("video");
+    v.srcObject = stream; await v.play();
+    v.classList.remove("hidden"); $("preview").classList.add("hidden");
+    $("camButtons").classList.add("hidden"); $("shootButtons").classList.remove("hidden");
+    setStatus("Center your face in the oval, then tap the button.");
+  } catch (err) {
+    console.error(err);
+    setStatus("Couldn't open the camera. Use \"upload a photo of yourself\" below instead.", true);
+  }
+};
+
+$("snap").onclick = () => {
+  const v = $("video");
+  const c = document.createElement("canvas");
+  c.width = v.videoWidth; c.height = v.videoHeight;
+  c.getContext("2d").drawImage(v, 0, 0);
+  stopCamera();
+  showPreview(c.toDataURL("image/jpeg", 0.9));
+  search(c);
+};
+
+$("fileInput").onchange = async e => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file || needConsent()) return;
+  const c = await fileToCanvas(file, 1024);
+  stopCamera();
+  showPreview(c.toDataURL("image/jpeg", 0.9));
+  search(c);
+};
+
+function stopCamera() {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null;
+  $("video").classList.add("hidden");
+  $("shootButtons").classList.add("hidden");
+}
+
+function showPreview(src) {
+  $("preview").src = src;
+  $("preview").classList.remove("hidden");
+  $("oval").classList.add("hidden");
+}
+
+async function search(canvas) {
+  setStatus("Looking at your face…");
+  try {
+    const descriptor = await getSelfieDescriptor(canvas);
+    if (!descriptor) {
+      setStatus("We couldn't see a face clearly. Try again in good light, facing the camera.", true);
+      reset(false);
+      return;
+    }
+    setStatus("Searching the event photos…");
+    const res = await fetch(`/api/events/${slug}/match`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ descriptor }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Search failed");
+    showResults(data.photos);
+  } catch (err) {
+    console.error(err);
+    setStatus("Something went wrong. Please try again.", true);
+    reset(false);
+  }
+}
+
+function showResults(photos) {
+  $("selfieCard").classList.add("hidden");
+  $("results").classList.remove("hidden");
+  $("resultTitle").textContent = photos.length
+    ? `We found ${photos.length} photo${photos.length === 1 ? "" : "s"} of you`
+    : "No photos found yet";
+  const grid = $("grid");
+  grid.innerHTML = photos.length ? "" :
+    `<p class="muted">Try a clearer selfie, or check back later once more photos are uploaded.</p>`;
+  for (const p of photos) {
+    const tile = document.createElement("div");
+    tile.className = "tile";
+    tile.innerHTML = `<a target="_blank"><img loading="lazy" alt="Event photo"></a><a class="dl">Save</a>`;
+    tile.querySelector("a").href = p.url;
+    tile.querySelector("img").src = p.url;
+    tile.querySelector(".dl").href = p.url + "?download=1";
+    grid.append(tile);
+  }
+}
+
+function reset(clearStatus = true) {
+  $("results").classList.add("hidden");
+  $("selfieCard").classList.remove("hidden");
+  $("camButtons").classList.remove("hidden");
+  $("oval").classList.remove("hidden");
+  $("preview").classList.add("hidden");
+  if (clearStatus) setStatus("");
+}
+$("retry").onclick = () => reset();
+</script>
+</body>
+</html>

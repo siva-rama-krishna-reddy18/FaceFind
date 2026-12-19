@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FaceFind – Organizer</title>
+<link rel="stylesheet" href="/static/style.css">
+<script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="/static/face.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <h1>FaceFind</h1>
+  <p class="muted">Upload event photos, share the QR code, and guests find their own pictures with a selfie.</p>
+
+  <!-- Login -->
+  <div class="card" id="loginCard">
+    <h2>Organizer login</h2>
+    <form class="row" id="loginForm">
+      <input type="password" id="pw" placeholder="Admin password" autocomplete="current-password">
+      <button type="submit">Log in</button>
+    </form>
+    <div class="status error" id="loginMsg"></div>
+  </div>
+
+  <!-- Event list -->
+  <div id="eventsView" class="hidden">
+    <div class="card">
+      <h2>New event</h2>
+      <form class="row" id="newEventForm">
+        <input type="text" id="eventName" placeholder="e.g. Priya &amp; Rahul's Wedding">
+        <button type="submit">Create</button>
+      </form>
+    </div>
+    <div class="card">
+      <h2>Your events</h2>
+      <ul class="event-list" id="eventList"></ul>
+      <p class="muted" id="noEvents">No events yet.</p>
+    </div>
+  </div>
+
+  <!-- One event -->
+  <div id="eventView" class="hidden">
+    <p><button class="secondary" id="backBtn">← All events</button></p>
+    <div class="card">
+      <h2 id="evTitle"></h2>
+      <div class="qr-box">
+        <img id="qrImg" alt="QR code for guests">
+        <div>
+          <p class="muted" style="margin-top:0">Guests scan this to find their photos:</p>
+          <p><code id="guestUrl"></code></p>
+          <div class="row">
+            <a class="btn" id="qrDownload" download="event-qr.png">Download QR</a>
+            <a class="btn secondary" id="openGuest" target="_blank">Open guest page</a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Auto-upload from camera folder</h2>
+      <p class="muted" style="margin-top:0">Choose the folder your camera saves photos into on this laptop.
+        New photos are uploaded automatically every few seconds while this page stays open.</p>
+      <div class="row">
+        <button id="watchBtn">📁 Choose folder &amp; start watching</button>
+        <button class="secondary hidden" id="stopBtn">Stop watching</button>
+      </div>
+      <div class="status" id="watchMsg"></div>
+      <p class="muted hidden" id="noWatchSupport" style="font-size:.9rem">
+        Auto-watching needs <b>Google Chrome</b> or <b>Microsoft Edge</b> on a laptop. In this browser you can
+        still upload a whole folder once:
+        <label style="cursor:pointer;text-decoration:underline">choose folder
+          <input type="file" id="folderInput" webkitdirectory multiple hidden></label>
+      </p>
+    </div>
+
+    <div class="card">
+      <h2>Add photos</h2>
+      <label class="drop" id="drop">
+        <input type="file" id="fileInput" accept="image/jpeg,image/png,image/webp" multiple hidden>
+        Click to choose photos, or drag them here
+      </label>
+      <div id="uploadBox" class="hidden">
+        <div class="progress"><div id="bar"></div></div>
+        <div class="status" id="uploadMsg"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <h2 style="margin:0">Photos <span class="muted" id="photoCount"></span></h2>
+        <button class="danger" id="deleteEvent">Delete event</button>
+      </div>
+      <div class="grid" id="photoGrid"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let password = sessionStorage.getItem("ff_pw") || "";
+let currentSlug = null;
+
+async function api(path, opts = {}) {
+  opts.headers = Object.assign({ "X-Admin-Password": password }, opts.headers || {});
+  const res = await fetch(path, opts);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  return data;
+}
+
+function show(view) {
+  ["loginCard", "eventsView", "eventView"].forEach(v => $(v).classList.toggle("hidden", v !== view));
+}
+
+// ---------- login
+$("loginForm").onsubmit = async e => {
+  e.preventDefault();
+  password = $("pw").value;
+  try {
+    await api("/api/admin/check", { method: "POST" });
+    sessionStorage.setItem("ff_pw", password);
+    loadEvents();
+  } catch (err) { $("loginMsg").textContent = err.message; }
+};
+
+// ---------- events
+async function loadEvents() {
+  const events = await api("/api/admin/events");
+  const list = $("eventList");
+  list.innerHTML = "";
+  $("noEvents").classList.toggle("hidden", events.length > 0);
+  for (const ev of events) {
+    const li = document.createElement("li");
+    const a = document.createElement("a");
+    a.href = "#"; a.textContent = ev.name;
+    a.onclick = e => { e.preventDefault(); openEvent(ev.slug, ev.name); };
+    const span = document.createElement("span");
+    span.className = "muted"; span.textContent = `${ev.photo_count} photos`;
+    li.append(a, span);
+    list.append(li);
+  }
+  show("eventsView");
+}
+
+$("newEventForm").onsubmit = async e => {
+  e.preventDefault();
+  const name = $("eventName").value.trim();
+  if (!name) return;
+  const ev = await api("/api/admin/events", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name }),
+  });
+  $("eventName").value = "";
+  openEvent(ev.slug, ev.name);
+};
+
+$("backBtn").onclick = () => {
+  if ((watchTimer || busy) && !confirm("Leave this event? Folder watching and uploads will stop.")) return;
+  if (watchTimer) stopWatching();
+  queue.length = 0;
+  loadEvents();
+};
+
+// ---------- single event
+async function openEvent(slug, name) {
+  if (slug !== currentSlug) {
+    if (watchTimer) stopWatching();
+    knownKeys.clear(); pendingSize.clear();
+    $("watchMsg").textContent = "";
+  }
+  currentSlug = slug;
+  $("evTitle").textContent = name;
+  const url = `${location.origin}/e/${slug}`;
+  $("guestUrl").textContent = url;
+  $("openGuest").href = url;
+  const qr = qrcode(0, "M");
+  qr.addData(url); qr.make();
+  const dataUrl = qr.createDataURL(10, 4);
+  $("qrImg").src = dataUrl;
+  $("qrDownload").href = dataUrl;
+  $("qrDownload").download = `${slug}-qr.gif`;
+  show("eventView");
+  loadPhotos();
+  loadFaceModels(); // start downloading models early
+}
+
+async function loadPhotos() {
+  const photos = await api(`/api/admin/events/${currentSlug}/photos`);
+  photos.forEach(p => p.source_key && knownKeys.add(p.source_key));
+  $("photoCount").textContent = `(${photos.length})`;
+  const grid = $("photoGrid");
+  grid.innerHTML = "";
+  for (const p of photos) {
+    const tile = document.createElement("div");
+    tile.className = "tile";
+    tile.innerHTML = `<img loading="lazy" alt=""><span class="badge"></span><button class="del">Delete</button>`;
+    tile.querySelector("img").src = p.url;
+    tile.querySelector(".badge").textContent = `${p.face_count} face${p.face_count === 1 ? "" : "s"}`;
+    tile.querySelector(".del").onclick = async () => {
+      if (!confirm("Delete this photo?")) return;
+      await api(`/api/admin/photos/${p.id}`, { method: "DELETE" });
+      loadPhotos();
+    };
+    grid.append(tile);
+  }
+}
+
+$("deleteEvent").onclick = async () => {
+  if (!confirm("Delete this event and ALL its photos? This cannot be undone.")) return;
+  await api(`/api/admin/events/${currentSlug}`, { method: "DELETE" });
+  loadEvents();
+};
+
+// ---------- uploading
+const drop = $("drop");
+$("fileInput").onchange = e => uploadFiles([...e.target.files]);
+drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
+drop.ondragleave = () => drop.classList.remove("over");
+drop.ondrop = e => {
+  e.preventDefault(); drop.classList.remove("over");
+  uploadFiles([...e.dataTransfer.files].filter(f => f.type.startsWith("image/")));
+};
+
+// One queue for everything (manual uploads + folder watching), handled one photo at a time.
+const IMAGE_EXT = /\.(jpe?g|png|webp)$/i;
+const queue = [];            // { file, key }
+const knownKeys = new Set(); // files already uploaded or queued for this event
+let busy = false, batchTotal = 0, batchDone = 0, batchFailed = 0, batchFaces = 0;
+
+function fileKey(file, path) {
+  return `${path || file.name}|${file.size}|${file.lastModified}`;
+}
+
+function enqueue(items) {
+  const fresh = items.filter(it => !knownKeys.has(it.key));
+  fresh.forEach(it => knownKeys.add(it.key));
+  if (!fresh.length) return;
+  fresh.forEach(it => it.slug = currentSlug);
+  queue.push(...fresh);
+  batchTotal += fresh.length;
+  processQueue();
+}
+
+function uploadFiles(files) {
+  enqueue(files.filter(f => IMAGE_EXT.test(f.name))
+               .map(f => ({ file: f, key: fileKey(f, f.webkitRelativePath) })));
+  $("fileInput").value = "";
+}
+
+async function processQueue() {
+  if (busy) return;
+  busy = true;
+  $("uploadBox").classList.remove("hidden");
+  const msg = $("uploadMsg"), bar = $("bar");
+  msg.className = "status";
+  msg.textContent = "Loading face recognition (first time takes a few seconds)…";
+  await loadFaceModels();
+  while (queue.length) {
+    const { file, key, slug } = queue.shift();
+    msg.textContent = `Scanning faces in ${file.name} (${batchDone + 1} of ${batchTotal})…`;
+    try {
+      const canvas = await fileToCanvas(file);
+      const faces = await getAllDescriptors(canvas);
+      const form = new FormData();
+      form.append("photo", file);
+      form.append("faces", JSON.stringify(faces));
+      form.append("source_key", key);
+      const res = await api(`/api/admin/events/${slug}/photos`, { method: "POST", body: form });
+      if (!res.duplicate) batchFaces += faces.length;
+    } catch (err) {
+      console.error(file.name, err);
+      batchFailed++;
+      knownKeys.delete(key); // let the folder watcher retry it next round
+    }
+    batchDone++;
+    bar.style.width = `${(batchDone / batchTotal) * 100}%`;
+    if (batchDone % 5 === 0) loadPhotos();
+  }
+  msg.textContent = `Done: ${batchDone - batchFailed} photos uploaded, ${batchFaces} faces found` +
+    (batchFailed ? `, ${batchFailed} failed (see browser console).` : ".");
+  batchTotal = batchDone = batchFailed = batchFaces = 0;
+  busy = false;
+  loadPhotos();
+}
+
+// ---------- folder watching (Chrome / Edge)
+const canWatch = "showDirectoryPicker" in window;
+let watchTimer = null, dirHandle = null, wakeLock = null;
+const pendingSize = new Map(); // key -> size seen last round (wait until file is fully written)
+
+if (!canWatch) {
+  $("watchBtn").classList.add("hidden");
+  $("noWatchSupport").classList.remove("hidden");
+}
+$("folderInput").onchange = e => uploadFiles([...e.target.files]);
+
+$("watchBtn").onclick = async () => {
+  try {
+    dirHandle = await window.showDirectoryPicker({ mode: "read" });
+  } catch { return; } // user cancelled
+  $("watchBtn").classList.add("hidden");
+  $("stopBtn").classList.remove("hidden");
+  try { wakeLock = await navigator.wakeLock?.request("screen"); } catch {}
+  await scanFolder();
+  watchTimer = setInterval(scanFolder, 4000);
+};
+
+$("stopBtn").onclick = () => stopWatching();
+
+function stopWatching(note = "Stopped watching.") {
+  clearInterval(watchTimer); watchTimer = null; dirHandle = null;
+  wakeLock?.release().catch(() => {}); wakeLock = null;
+  $("watchBtn").classList.remove("hidden");
+  $("stopBtn").classList.add("hidden");
+  if (note) { $("watchMsg").className = "status"; $("watchMsg").textContent = note; }
+}
+
+// Walk the folder (and subfolders, since some tether apps make one per day).
+async function* walk(dir, prefix = "", depth = 0) {
+  for await (const entry of dir.values()) {
+    const path = prefix + entry.name;
+    if (entry.kind === "file" && IMAGE_EXT.test(entry.name) && !entry.name.startsWith(".")) {
+      yield { handle: entry, path };
+    } else if (entry.kind === "directory" && depth < 3) {
+      yield* walk(entry, path + "/", depth + 1);
+    }
+  }
+}
+
+let scanning = false;
+async function scanFolder() {
+  if (!dirHandle || scanning) return;
+  scanning = true;
+  try {
+    const ready = [];
+    let waiting = 0;
+    for await (const { handle, path } of walk(dirHandle)) {
+      const file = await handle.getFile();
+      const key = fileKey(file, path);
+      if (knownKeys.has(key)) continue;
+      // Only upload once the size hasn't changed since the last check (camera finished writing).
+      if (pendingSize.get(path) === file.size && file.size > 0) {
+        pendingSize.delete(path);
+        ready.push({ file, key });
+      } else {
+        pendingSize.set(path, file.size);
+        waiting++;
+      }
+    }
+    enqueue(ready);
+    const time = new Date().toLocaleTimeString();
+    $("watchMsg").className = "status";
+    $("watchMsg").textContent = `Watching “${dirHandle.name}” · last checked ${time}` +
+      (waiting ? ` · ${waiting} new photo${waiting === 1 ? "" : "s"} arriving…` : "");
+  } catch (err) {
+    console.error(err);
+    stopWatching(null);
+    $("watchMsg").className = "status error";
+    $("watchMsg").textContent = "Lost access to the folder. Click “Choose folder” again.";
+  } finally {
+    scanning = false;
+  }
+}
+
+window.addEventListener("beforeunload", e => {
+  if (watchTimer || busy) { e.preventDefault(); e.returnValue = ""; }
+});
+
+// ---------- start
+if (password) {
+  api("/api/admin/check", { method: "POST" }).then(loadEvents).catch(() => show("loginCard"));
+} else {
+  show("loginCard");
+}
+</script>
+</body>
+</html>

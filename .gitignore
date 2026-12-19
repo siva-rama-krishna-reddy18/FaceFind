@@ -1,0 +1,16 @@
+# Runtime data: uploaded photos and the SQLite DB (contains face descriptors)
+data/
+*.db
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

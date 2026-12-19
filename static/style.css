@@ -1,0 +1,81 @@
+* { box-sizing: border-box; }
+:root {
+  --bg: #f6f5f2; --card: #fff; --ink: #1c1c1e; --muted: #6b6b70;
+  --accent: #2f5bea; --accent-ink: #fff; --line: #e4e2dd; --danger: #c8372d;
+}
+body {
+  margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg); color: var(--ink); line-height: 1.5;
+}
+.wrap { max-width: 960px; margin: 0 auto; padding: 24px 16px 64px; }
+.narrow { max-width: 480px; }
+h1 { font-size: 1.6rem; margin: 0 0 4px; }
+h2 { font-size: 1.15rem; margin: 0 0 12px; }
+p.muted, .muted { color: var(--muted); }
+.card {
+  background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+  padding: 20px; margin-top: 16px;
+}
+input[type=text], input[type=password] {
+  width: 100%; padding: 11px 12px; font-size: 1rem; border: 1px solid var(--line);
+  border-radius: 10px; background: #fff;
+}
+button, .btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 11px 18px; font-size: 1rem; font-weight: 600; border: 0; border-radius: 10px;
+  background: var(--accent); color: var(--accent-ink); cursor: pointer; text-decoration: none;
+}
+button.secondary, .btn.secondary { background: #ecebe7; color: var(--ink); }
+button.danger { background: transparent; color: var(--danger); padding: 6px 8px; font-weight: 500; }
+button:disabled { opacity: .5; cursor: default; }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.row > input { flex: 1; min-width: 180px; }
+.block { width: 100%; }
+.hidden { display: none !important; }
+.event-list { list-style: none; padding: 0; margin: 0; }
+.event-list li {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  padding: 12px 0; border-bottom: 1px solid var(--line);
+}
+.event-list li:last-child { border-bottom: 0; }
+.event-list a { color: var(--ink); font-weight: 600; text-decoration: none; }
+.grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px;
+  margin-top: 12px;
+}
+.tile { position: relative; border-radius: 10px; overflow: hidden; background: #ddd; aspect-ratio: 1; }
+.tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tile .badge {
+  position: absolute; left: 6px; bottom: 6px; background: rgba(0,0,0,.65); color: #fff;
+  font-size: .75rem; padding: 2px 7px; border-radius: 99px;
+}
+.tile .del {
+  position: absolute; right: 4px; top: 4px; background: rgba(255,255,255,.9);
+  color: var(--danger); border-radius: 8px; padding: 3px 8px; font-size: .8rem;
+}
+.tile a.dl {
+  position: absolute; right: 6px; bottom: 6px; background: rgba(255,255,255,.92);
+  color: var(--ink); font-size: .8rem; font-weight: 600; padding: 4px 9px; border-radius: 8px;
+  text-decoration: none;
+}
+.qr-box { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; }
+.qr-box img { width: 180px; height: 180px; image-rendering: pixelated; border: 1px solid var(--line); border-radius: 8px; }
+.qr-box code { word-break: break-all; font-size: .85rem; }
+.progress { height: 8px; background: #ecebe7; border-radius: 99px; overflow: hidden; margin-top: 10px; }
+.progress > div { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+.drop {
+  border: 2px dashed var(--line); border-radius: 12px; padding: 28px; text-align: center;
+  color: var(--muted); cursor: pointer;
+}
+.drop.over { border-color: var(--accent); color: var(--accent); }
+.camera { position: relative; border-radius: 16px; overflow: hidden; background: #111; aspect-ratio: 3/4; }
+.camera video, .camera img { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+.camera img { transform: none; }
+.camera .oval {
+  position: absolute; inset: 14% 20% 20%; border: 3px solid rgba(255,255,255,.8);
+  border-radius: 50%; pointer-events: none;
+}
+.consent { display: flex; gap: 10px; align-items: flex-start; font-size: .9rem; margin: 14px 0; }
+.consent input { margin-top: 4px; width: 18px; height: 18px; }
+.status { margin-top: 12px; font-size: .95rem; }
+.status.error { color: var(--danger); }
