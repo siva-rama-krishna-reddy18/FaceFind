@@ -2,16 +2,46 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Find your photos</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#2563eb">
+<title>Find your photos · FaceFind</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/style.css">
 <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js"></script>
 <script src="/static/face.js"></script>
 </head>
 <body>
-<div class="wrap narrow">
-  <h1 id="eventName">Find your photos</h1>
-  <p class="muted">Take a quick selfie and we'll show you every photo you're in.</p>
+
+<header class="topbar">
+  <div class="topbar-inner" style="max-width:480px">
+    <span class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/>
+          <path d="M9 10h.01M15 10h.01M9.5 15a3.5 3.5 0 0 0 5 0"/>
+        </svg>
+      </span>
+      FaceFind
+    </span>
+    <span class="spacer"></span>
+    <span class="pill live">Live event</span>
+  </div>
+</header>
+
+<main class="wrap narrow">
+  <div class="page-head">
+    <h1 id="eventName">Find your photos</h1>
+    <p>Take one quick selfie and we'll pull up every photo you appear in.</p>
+  </div>
+
+  <nav class="steps" aria-label="Progress">
+    <span class="step on" id="step1"><span class="dot">1</span> Selfie</span>
+    <span class="line"></span>
+    <span class="step" id="step2"><span class="dot">2</span> Your photos</span>
+  </nav>
 
   <!-- Step 1: selfie -->
   <div class="card" id="selfieCard">
@@ -19,40 +49,71 @@
       <video id="video" playsinline muted class="hidden"></video>
       <img id="preview" class="hidden" alt="Your selfie">
       <div class="oval" id="oval"></div>
+      <span class="camera-hint" id="camHint">Good light · face the camera</span>
     </div>
 
-    <label class="consent">
+    <label class="consent" for="consent">
       <input type="checkbox" id="consent">
-      <span>I agree to my selfie being scanned to find my photos. The selfie stays on my phone
-        and is not uploaded or saved; only a face-match code is sent to search this event.</span>
+      <span>I agree to my selfie being scanned to find my photos. The selfie stays on my phone and is never
+        uploaded or saved — only an anonymous face-match code is sent to search this event.</span>
     </label>
 
     <div class="row" id="camButtons">
-      <button class="block" id="startCam">Open camera</button>
+      <button class="block" id="startCam" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 8a2 2 0 0 1 2-2h2l1.5-2h7L17 6h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+          <circle cx="12" cy="12" r="3.5"/>
+        </svg>
+        Open camera
+      </button>
     </div>
     <div class="row hidden" id="shootButtons">
-      <button class="block" id="snap">Take selfie</button>
+      <button class="block" id="snap" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4" fill="currentColor" stroke="none"/>
+        </svg>
+        Take selfie
+      </button>
     </div>
-    <p style="text-align:center;margin:12px 0 0">
-      <label class="muted" style="cursor:pointer;text-decoration:underline">
-        or upload a photo of yourself
+
+    <p style="text-align:center;margin:var(--s-3) 0 0">
+      <label class="linklike">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m3 16 5-5 4 4 3-3 6 6"/>
+        </svg>
+        Upload a photo of yourself instead
         <input type="file" id="fileInput" accept="image/*" capture="user" hidden>
       </label>
     </p>
-    <div class="status" id="status"></div>
+
+    <div class="status" id="status" aria-live="polite"></div>
+
+    <p class="privacy">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 3 4 6v6c0 5 3.4 8.3 8 9 4.6-.7 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/>
+      </svg>
+      <span>Face matching runs entirely in your browser. Your selfie never leaves this device.</span>
+    </p>
   </div>
 
   <!-- Step 2: results -->
-  <div id="results" class="hidden">
+  <div id="results" class="hidden fade-in">
     <div class="card">
-      <div class="row" style="justify-content:space-between">
-        <h2 style="margin:0" id="resultTitle"></h2>
-        <button class="secondary" id="retry">Try again</button>
+      <div class="card-head">
+        <h2 id="resultTitle"></h2>
+        <button class="secondary sm" id="retry" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5"/>
+          </svg>
+          Try again
+        </button>
       </div>
       <div class="grid" id="grid"></div>
     </div>
   </div>
-</div>
+
+  <p class="footnote">Powered by FaceFind</p>
+</main>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -67,6 +128,16 @@ loadFaceModels(); // start downloading in the background
 function setStatus(text, isError = false) {
   $("status").textContent = text;
   $("status").className = "status" + (isError ? " error" : "");
+}
+
+function setStep(n) {
+  $("step1").className = "step" + (n === 1 ? " on" : " done");
+  $("step2").className = "step" + (n === 2 ? " on" : "");
+}
+
+function setBusy(busy, label) {
+  for (const b of [$("startCam"), $("snap")]) b.disabled = busy;
+  if (label) setStatus(label);
 }
 
 function needConsent() {
@@ -85,10 +156,11 @@ $("startCam").onclick = async () => {
     v.srcObject = stream; await v.play();
     v.classList.remove("hidden"); $("preview").classList.add("hidden");
     $("camButtons").classList.add("hidden"); $("shootButtons").classList.remove("hidden");
-    setStatus("Center your face in the oval, then tap the button.");
+    $("camHint").textContent = "Center your face in the oval";
+    setStatus("Looking good — tap “Take selfie” when you're ready.");
   } catch (err) {
     console.error(err);
-    setStatus("Couldn't open the camera. Use \"upload a photo of yourself\" below instead.", true);
+    setStatus("Couldn't open the camera. Use “Upload a photo of yourself” below instead.", true);
   }
 };
 
@@ -123,10 +195,11 @@ function showPreview(src) {
   $("preview").src = src;
   $("preview").classList.remove("hidden");
   $("oval").classList.add("hidden");
+  $("camHint").classList.add("hidden");
 }
 
 async function search(canvas) {
-  setStatus("Looking at your face…");
+  setBusy(true, "Looking at your face…");
   try {
     const descriptor = await getSelfieDescriptor(canvas);
     if (!descriptor) {
@@ -146,25 +219,48 @@ async function search(canvas) {
     console.error(err);
     setStatus("Something went wrong. Please try again.", true);
     reset(false);
+  } finally {
+    setBusy(false);
   }
 }
 
 function showResults(photos) {
   $("selfieCard").classList.add("hidden");
   $("results").classList.remove("hidden");
+  setStep(2);
   $("resultTitle").textContent = photos.length
-    ? `We found ${photos.length} photo${photos.length === 1 ? "" : "s"} of you`
+    ? `${photos.length} photo${photos.length === 1 ? "" : "s"} of you`
     : "No photos found yet";
+
   const grid = $("grid");
-  grid.innerHTML = photos.length ? "" :
-    `<p class="muted">Try a clearer selfie, or check back later once more photos are uploaded.</p>`;
+  grid.innerHTML = "";
+  if (!photos.length) {
+    grid.innerHTML = `
+      <div class="empty" style="grid-column:1/-1">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
+        </svg>
+        <strong>Nothing matched yet</strong>
+        <p>Try a clearer selfie, or check back later — the organizer may still be uploading photos.</p>
+      </div>`;
+    return;
+  }
   for (const p of photos) {
     const tile = document.createElement("div");
     tile.className = "tile";
-    tile.innerHTML = `<a target="_blank"><img loading="lazy" alt="Event photo"></a><a class="dl">Save</a>`;
+    tile.innerHTML = `
+      <a target="_blank" rel="noopener"><img loading="lazy" decoding="async" alt="Event photo you appear in"></a>
+      <a class="dl">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>
+        </svg>
+        Save
+      </a>`;
     tile.querySelector("a").href = p.url;
     tile.querySelector("img").src = p.url;
-    tile.querySelector(".dl").href = p.url + "?download=1";
+    const dl = tile.querySelector(".dl");
+    dl.href = p.url + "?download=1";
+    dl.setAttribute("download", "");
     grid.append(tile);
   }
 }
@@ -174,7 +270,10 @@ function reset(clearStatus = true) {
   $("selfieCard").classList.remove("hidden");
   $("camButtons").classList.remove("hidden");
   $("oval").classList.remove("hidden");
+  $("camHint").classList.remove("hidden");
+  $("camHint").textContent = "Good light · face the camera";
   $("preview").classList.add("hidden");
+  setStep(1);
   if (clearStatus) setStatus("");
 }
 $("retry").onclick = () => reset();

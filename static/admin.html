@@ -3,99 +3,265 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FaceFind – Organizer</title>
+<meta name="color-scheme" content="light dark">
+<title>FaceFind · Organizer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/style.css">
 <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="/static/face.js"></script>
 </head>
 <body>
-<div class="wrap">
-  <h1>FaceFind</h1>
-  <p class="muted">Upload event photos, share the QR code, and guests find their own pictures with a selfie.</p>
 
-  <!-- Login -->
-  <div class="card" id="loginCard">
-    <h2>Organizer login</h2>
-    <form class="row" id="loginForm">
-      <input type="password" id="pw" placeholder="Admin password" autocomplete="current-password">
-      <button type="submit">Log in</button>
-    </form>
-    <div class="status error" id="loginMsg"></div>
+<!-- ============================================================ topbar -->
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="/">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/>
+          <path d="M9 10h.01M15 10h.01M9.5 15a3.5 3.5 0 0 0 5 0"/>
+        </svg>
+      </span>
+      FaceFind
+    </a>
+    <span class="spacer"></span>
+    <span class="pill brand hidden" id="rolePill">Organizer</span>
+    <button class="ghost sm hidden" id="logoutBtn" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>
+      </svg>
+      Sign out
+    </button>
+  </div>
+</header>
+
+<main class="wrap" id="main">
+
+  <!-- ========================================================== login -->
+  <div id="loginCard">
+    <div class="wrap narrow" style="padding:var(--s-7) 0 0">
+      <div class="page-head" style="text-align:center">
+        <h1>Organizer sign in</h1>
+        <p style="margin-inline:auto">Upload your event photos, share one QR code, and let every guest find
+          the pictures they appear in.</p>
+      </div>
+      <div class="card">
+        <form id="loginForm" class="stack" autocomplete="on">
+          <div class="field">
+            <label for="pw">Admin password</label>
+            <input type="password" id="pw" placeholder="Enter your password" autocomplete="current-password">
+          </div>
+          <button type="submit" class="block">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+            </svg>
+            Sign in
+          </button>
+        </form>
+        <div class="status error" id="loginMsg" role="alert"></div>
+      </div>
+      <p class="footnote">Guest selfies are never uploaded — only an anonymous face-match code is sent.</p>
+    </div>
   </div>
 
-  <!-- Event list -->
-  <div id="eventsView" class="hidden">
+  <!-- ========================================================== events -->
+  <div id="eventsView" class="hidden fade-in">
+    <div class="page-head">
+      <h1>Events</h1>
+      <p>Each event gets its own photo library and shareable QR code.</p>
+    </div>
+
     <div class="card">
-      <h2>New event</h2>
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M12 14v4M10 16h4"/>
+            </svg>
+            New event
+          </h2>
+          <p>Name it after the occasion so guests recognise it.</p>
+        </div>
+      </div>
       <form class="row" id="newEventForm">
-        <input type="text" id="eventName" placeholder="e.g. Priya &amp; Rahul's Wedding">
-        <button type="submit">Create</button>
+        <input type="text" id="eventName" placeholder="e.g. Priya &amp; Rahul's Wedding" aria-label="Event name">
+        <button type="submit">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 5v14M5 12h14"/>
+          </svg>
+          Create event
+        </button>
       </form>
     </div>
+
     <div class="card">
-      <h2>Your events</h2>
+      <div class="card-head">
+        <h2 class="card-title">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 6h18M3 12h18M3 18h18"/>
+          </svg>
+          Your events
+        </h2>
+      </div>
       <ul class="event-list" id="eventList"></ul>
-      <p class="muted" id="noEvents">No events yet.</p>
+      <div class="empty hidden" id="noEvents">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="3" width="18" height="18" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6"/><circle cx="8.5" cy="8.5" r="1.5"/>
+        </svg>
+        <strong>No events yet</strong>
+        <p>Create your first event above, then upload the photos you want guests to search.</p>
+      </div>
     </div>
   </div>
 
-  <!-- One event -->
-  <div id="eventView" class="hidden">
-    <p><button class="secondary" id="backBtn">← All events</button></p>
+  <!-- ====================================================== one event -->
+  <div id="eventView" class="hidden fade-in">
+    <div class="row between" style="margin-bottom:var(--s-4)">
+      <button class="secondary sm" id="backBtn" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M19 12H5M12 19l-7-7 7-7"/>
+        </svg>
+        All events
+      </button>
+    </div>
+
+    <div class="page-head">
+      <h1 id="evTitle"></h1>
+      <p>Share the code below, keep uploading, and guests see new photos the moment they're scanned.</p>
+    </div>
+
+    <!-- QR / share -->
     <div class="card">
-      <h2 id="evTitle"></h2>
+      <div class="card-head">
+        <h2 class="card-title">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/>
+            <rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM18 18h3v3h-3z"/>
+          </svg>
+          Share with guests
+        </h2>
+      </div>
       <div class="qr-box">
-        <img id="qrImg" alt="QR code for guests">
-        <div>
-          <p class="muted" style="margin-top:0">Guests scan this to find their photos:</p>
-          <p><code id="guestUrl"></code></p>
+        <img id="qrImg" alt="QR code linking guests to this event">
+        <div class="qr-meta">
+          <span class="label">Guest link</span>
+          <code id="guestUrl"></code>
           <div class="row">
-            <a class="btn" id="qrDownload" download="event-qr.png">Download QR</a>
-            <a class="btn secondary" id="openGuest" target="_blank">Open guest page</a>
+            <a class="btn sm" id="qrDownload" download="event-qr.png">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>
+              </svg>
+              Download QR
+            </a>
+            <button class="secondary sm" id="copyLink" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+              </svg>
+              Copy link
+            </button>
+            <a class="btn secondary sm" id="openGuest" target="_blank" rel="noopener">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+              </svg>
+              Preview
+            </a>
           </div>
         </div>
       </div>
     </div>
 
+    <!-- folder watching -->
     <div class="card">
-      <h2>Auto-upload from camera folder</h2>
-      <p class="muted" style="margin-top:0">Choose the folder your camera saves photos into on this laptop.
-        New photos are uploaded automatically every few seconds while this page stays open.</p>
-      <div class="row">
-        <button id="watchBtn">📁 Choose folder &amp; start watching</button>
-        <button class="secondary hidden" id="stopBtn">Stop watching</button>
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 11v5M9.5 13.5 12 11l2.5 2.5"/>
+            </svg>
+            Live upload from camera folder
+          </h2>
+          <p>Point FaceFind at the folder your camera writes to. New shots upload automatically every few
+            seconds while this tab stays open.</p>
+        </div>
       </div>
-      <div class="status" id="watchMsg"></div>
-      <p class="muted hidden" id="noWatchSupport" style="font-size:.9rem">
-        Auto-watching needs <b>Google Chrome</b> or <b>Microsoft Edge</b> on a laptop. In this browser you can
-        still upload a whole folder once:
-        <label style="cursor:pointer;text-decoration:underline">choose folder
+      <div class="row">
+        <button id="watchBtn" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+          </svg>
+          Choose folder &amp; start watching
+        </button>
+        <button class="secondary hidden" id="stopBtn" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="6" y="6" width="12" height="12" rx="2"/>
+          </svg>
+          Stop watching
+        </button>
+      </div>
+      <div class="status" id="watchMsg" aria-live="polite"></div>
+      <p class="hint hidden" id="noWatchSupport" style="margin-top:var(--s-3)">
+        Live watching needs <b>Google Chrome</b> or <b>Microsoft Edge</b> on a laptop. In this browser you can
+        still upload a whole folder once —
+        <label class="linklike">choose folder
           <input type="file" id="folderInput" webkitdirectory multiple hidden></label>
       </p>
     </div>
 
+    <!-- manual upload -->
     <div class="card">
-      <h2>Add photos</h2>
+      <div class="card-head">
+        <h2 class="card-title">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 16V4M7 9l5-5 5 5"/><path d="M3 16v2a3 3 0 0 0 3 3h12a3 3 0 0 0 3-3v-2"/>
+          </svg>
+          Add photos
+        </h2>
+      </div>
       <label class="drop" id="drop">
         <input type="file" id="fileInput" accept="image/jpeg,image/png,image/webp" multiple hidden>
-        Click to choose photos, or drag them here
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 16V4M7 9l5-5 5 5"/><path d="M3 16v2a3 3 0 0 0 3 3h12a3 3 0 0 0 3-3v-2"/>
+        </svg>
+        <strong>Drop photos here</strong>
+        <span>or click to browse · JPG, PNG and WebP</span>
       </label>
       <div id="uploadBox" class="hidden">
         <div class="progress"><div id="bar"></div></div>
-        <div class="status" id="uploadMsg"></div>
+        <div class="status" id="uploadMsg" aria-live="polite"></div>
       </div>
     </div>
 
+    <!-- library -->
     <div class="card">
-      <div class="row" style="justify-content:space-between">
-        <h2 style="margin:0">Photos <span class="muted" id="photoCount"></span></h2>
-        <button class="danger" id="deleteEvent">Delete event</button>
+      <div class="card-head">
+        <h2 class="card-title">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m3 16 5-5 4 4 3-3 6 6"/>
+          </svg>
+          Photo library
+          <span class="pill" id="photoCount"></span>
+        </h2>
+        <button class="danger" id="deleteEvent" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+          </svg>
+          Delete event
+        </button>
       </div>
       <div class="grid" id="photoGrid"></div>
+      <div class="empty hidden" id="noPhotos">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m3 16 5-5 4 4 3-3 6 6"/>
+        </svg>
+        <strong>No photos yet</strong>
+        <p>Upload a few shots and FaceFind will index every face in them, right here in your browser.</p>
+      </div>
     </div>
   </div>
-</div>
+</main>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -112,17 +278,35 @@ async function api(path, opts = {}) {
 
 function show(view) {
   ["loginCard", "eventsView", "eventView"].forEach(v => $(v).classList.toggle("hidden", v !== view));
+  const signedIn = view !== "loginCard";
+  $("logoutBtn").classList.toggle("hidden", !signedIn);
+  $("rolePill").classList.toggle("hidden", !signedIn);
+  window.scrollTo({ top: 0, behavior: "instant" });
 }
 
 // ---------- login
 $("loginForm").onsubmit = async e => {
   e.preventDefault();
+  const btn = $("loginForm").querySelector("button");
   password = $("pw").value;
+  $("loginMsg").textContent = "";
+  btn.disabled = true;
   try {
     await api("/api/admin/check", { method: "POST" });
     sessionStorage.setItem("ff_pw", password);
+    $("pw").value = "";
     loadEvents();
-  } catch (err) { $("loginMsg").textContent = err.message; }
+  } catch (err) {
+    $("loginMsg").textContent = err.message;
+  } finally {
+    btn.disabled = false;
+  }
+};
+
+$("logoutBtn").onclick = () => {
+  if ((watchTimer || busy) && !confirm("Sign out? Folder watching and uploads will stop.")) return;
+  sessionStorage.removeItem("ff_pw");
+  location.reload();
 };
 
 // ---------- events
@@ -133,11 +317,22 @@ async function loadEvents() {
   $("noEvents").classList.toggle("hidden", events.length > 0);
   for (const ev of events) {
     const li = document.createElement("li");
+
     const a = document.createElement("a");
-    a.href = "#"; a.textContent = ev.name;
+    a.href = "#";
+    const avatar = document.createElement("span");
+    avatar.className = "event-avatar";
+    avatar.setAttribute("aria-hidden", "true");
+    avatar.textContent = (ev.name.trim()[0] || "?").toUpperCase();
+    const label = document.createElement("span");
+    label.textContent = ev.name;
+    a.append(avatar, label);
     a.onclick = e => { e.preventDefault(); openEvent(ev.slug, ev.name); };
+
     const span = document.createElement("span");
-    span.className = "muted"; span.textContent = `${ev.photo_count} photos`;
+    span.className = "pill";
+    span.textContent = `${ev.photo_count} photo${ev.photo_count === 1 ? "" : "s"}`;
+
     li.append(a, span);
     list.append(li);
   }
@@ -186,16 +381,37 @@ async function openEvent(slug, name) {
   loadFaceModels(); // start downloading models early
 }
 
+$("copyLink").onclick = async () => {
+  const btn = $("copyLink");
+  const original = btn.innerHTML;
+  try {
+    await navigator.clipboard.writeText($("guestUrl").textContent);
+    btn.textContent = "Copied";
+  } catch {
+    btn.textContent = "Press Ctrl+C";
+  }
+  setTimeout(() => { btn.innerHTML = original; }, 1600);
+};
+
 async function loadPhotos() {
   const photos = await api(`/api/admin/events/${currentSlug}/photos`);
   photos.forEach(p => p.source_key && knownKeys.add(p.source_key));
-  $("photoCount").textContent = `(${photos.length})`;
+  $("photoCount").textContent = photos.length;
+  $("noPhotos").classList.toggle("hidden", photos.length > 0);
   const grid = $("photoGrid");
   grid.innerHTML = "";
   for (const p of photos) {
     const tile = document.createElement("div");
     tile.className = "tile";
-    tile.innerHTML = `<img loading="lazy" alt=""><span class="badge"></span><button class="del">Delete</button>`;
+    tile.innerHTML = `
+      <img loading="lazy" decoding="async" alt="">
+      <span class="badge"></span>
+      <button class="del" type="button" title="Delete photo" aria-label="Delete photo">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+        </svg>
+      </button>`;
     tile.querySelector("img").src = p.url;
     tile.querySelector(".badge").textContent = `${p.face_count} face${p.face_count === 1 ? "" : "s"}`;
     tile.querySelector(".del").onclick = async () => {
@@ -278,7 +494,9 @@ async function processQueue() {
     bar.style.width = `${(batchDone / batchTotal) * 100}%`;
     if (batchDone % 5 === 0) loadPhotos();
   }
-  msg.textContent = `Done: ${batchDone - batchFailed} photos uploaded, ${batchFaces} faces found` +
+  msg.className = batchFailed ? "status error" : "status ok";
+  msg.textContent = `Done — ${batchDone - batchFailed} photo${batchDone - batchFailed === 1 ? "" : "s"} uploaded, ` +
+    `${batchFaces} face${batchFaces === 1 ? "" : "s"} found` +
     (batchFailed ? `, ${batchFailed} failed (see browser console).` : ".");
   batchTotal = batchDone = batchFailed = batchFaces = 0;
   busy = false;
@@ -352,8 +570,14 @@ async function scanFolder() {
     enqueue(ready);
     const time = new Date().toLocaleTimeString();
     $("watchMsg").className = "status";
-    $("watchMsg").textContent = `Watching “${dirHandle.name}” · last checked ${time}` +
+    $("watchMsg").innerHTML = "";
+    const pill = document.createElement("span");
+    pill.className = "pill live";
+    pill.textContent = "Watching";
+    const text = document.createElement("span");
+    text.textContent = `“${dirHandle.name}” · last checked ${time}` +
       (waiting ? ` · ${waiting} new photo${waiting === 1 ? "" : "s"} arriving…` : "");
+    $("watchMsg").append(pill, text);
   } catch (err) {
     console.error(err);
     stopWatching(null);
