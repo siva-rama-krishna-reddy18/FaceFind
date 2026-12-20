@@ -1,0 +1,16 @@
+{
+  "name": "facefind-scanner",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Server-side face scanning for FaceFind. Runs the same @vladmandic/face-api models as the browser so descriptors match.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "0.1.65",
+    "@tensorflow/tfjs": "4.22.0",
+    "@tensorflow/tfjs-backend-wasm": "4.22.0",
+    "@vladmandic/face-api": "1.7.15"
+  }
+}

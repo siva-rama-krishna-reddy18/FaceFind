@@ -81,7 +81,21 @@
       </button>
     </div>
 
-    <p style="text-align:center;margin:var(--s-2) 0 0">
+    <div class="working hidden" id="working" role="status" aria-live="polite">
+      <div class="working-head">
+        <span class="spinner" aria-hidden="true"></span>
+        <b id="workingTitle">Working…</b>
+      </div>
+      <div class="progress active"><div id="workingBar"></div></div>
+      <ol class="stages" id="stages">
+        <li data-stage="models">Getting the face scanner ready</li>
+        <li data-stage="face">Reading your face</li>
+        <li data-stage="search">Searching the event photos</li>
+      </ol>
+      <p class="hint" id="workingHint" style="margin-top:var(--s-3)"></p>
+    </div>
+
+    <p id="uploadAlt" style="text-align:center;margin:var(--s-2) 0 0">
       <label class="linklike">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m3 16 5-5 4 4 3-3 6 6"/>
@@ -153,14 +167,55 @@ const $ = id => document.getElementById(id);
 const slug = location.pathname.split("/").filter(Boolean).pop();
 let stream = null;
 
+let eventPhotos = 0;
 fetch(`/api/events/${slug}`).then(r => r.json()).then(ev => {
   if (ev.name) { $("eventName").textContent = ev.name; document.title = `${ev.name} – find your photos`; }
+  if (typeof ev.photo_count === "number") eventPhotos = ev.photo_count;
 });
-loadFaceModels(); // start downloading in the background
+
+// The models are ~12 MB, so they start downloading the moment the page opens and
+// are usually there before anyone taps. The flag lets the progress panel say
+// whether a guest is actually waiting on that download or on the scan itself.
+let modelsLoaded = false;
+loadFaceModels().then(() => { modelsLoaded = true; }).catch(() => {});
 
 function setStatus(text, isError = false) {
   $("status").textContent = text;
   $("status").className = "status" + (isError ? " error" : "");
+}
+
+/* The capture button is hidden the instant a selfie is taken, so this panel is
+   the only thing telling a guest that work is happening. It names the stage it is
+   on, because "please wait" with no detail is what makes people think it hung. */
+const STAGE_ORDER = ["models", "face", "search"];
+
+function setStage(name, title, pct, hint = "") {
+  $("working").classList.remove("hidden");
+  $("workingTitle").textContent = title;
+  $("workingBar").style.width = pct + "%";
+  $("workingHint").textContent = hint;
+  $("workingHint").classList.toggle("hidden", !hint);
+  const at = STAGE_ORDER.indexOf(name);
+  STAGE_ORDER.forEach((stage, i) => {
+    const li = $("stages").querySelector(`[data-stage="${stage}"]`);
+    if (li) li.className = i < at ? "done" : i === at ? "on" : "";
+  });
+  syncMobileBar();
+}
+
+/* Face detection blocks the main thread for about a second. Without waiting for a
+   real frame first, the stage we just set might never be painted, and the guest
+   stares at the old screen for the whole scan. */
+const paint = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+function clearStages() {
+  $("working").classList.add("hidden");
+  $("workingBar").style.width = "0%";
+  STAGE_ORDER.forEach(stage => {
+    const li = $("stages").querySelector(`[data-stage="${stage}"]`);
+    if (li) li.className = "";
+  });
+  syncMobileBar();
 }
 
 function setStep(n) {
@@ -172,11 +227,25 @@ function setStep(n) {
 /* The sticky phone bar always drives whichever capture button is live, so
    there is only ever one source of truth for the primary action. */
 function syncMobileBar() {
+  const bar = $("mobilebar"), btn = $("mobileAction");
+  const resultsOpen = !$("results").classList.contains("hidden");
+
+  // While working there is no button to mirror, so show the current stage there
+  // rather than hiding the bar and leaving the screen looking inert.
+  const working = !$("working").classList.contains("hidden");
+  if (working && !resultsOpen) {
+    bar.classList.remove("hidden");
+    document.body.classList.add("has-mobilebar");
+    btn.textContent = $("workingTitle").textContent;
+    btn.disabled = true;
+    btn.classList.add("loading");
+    btn.onclick = null;
+    return;
+  }
+
   const target = !$("shootButtons").classList.contains("hidden") ? $("snap")
                : !$("camButtons").classList.contains("hidden")   ? $("startCam")
                : null;
-  const bar = $("mobilebar"), btn = $("mobileAction");
-  const resultsOpen = !$("results").classList.contains("hidden");
   bar.classList.toggle("hidden", resultsOpen || !target);
   document.body.classList.toggle("has-mobilebar", !resultsOpen && !!target);
   if (!target) return;
@@ -257,25 +326,48 @@ function showPreview(src) {
 }
 
 async function search(canvas) {
-  setBusy(true, "Looking at your face…");
+  setBusy(true, "");
+  setStatus("");
   document.querySelector(".camera").classList.add("scanning");
+  $("uploadAlt").classList.add("hidden");
   try {
+    // Only call this a stage if the guest is genuinely waiting on the download.
+    if (!modelsLoaded) {
+      setStage("models", "Getting ready…", 12,
+               "First visit only — downloading the face scanner.");
+      await paint();
+      await loadFaceModels();
+      modelsLoaded = true;
+    }
+
+    setStage("face", "Reading your face…", 45, "This takes a moment.");
+    await paint();
     const descriptor = await getSelfieDescriptor(canvas);
     if (!descriptor) {
+      clearStages();
       setStatus("We couldn't see a face clearly. Try again in good light, facing the camera.", true);
       reset(false);
       return;
     }
-    setStatus("Searching the event photos…");
+
+    setStage("search", eventPhotos ? `Searching ${eventPhotos} photos…` : "Searching the event photos…", 78);
     const res = await fetch(`/api/events/${slug}/match`, {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ descriptor }),
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || "Search failed");
+
+    setStage(null, "Done", 100);
+    STAGE_ORDER.forEach(stage => {
+      const li = $("stages").querySelector(`[data-stage="${stage}"]`);
+      if (li) li.className = "done";
+    });
     showResults(data.photos);
+    clearStages();
   } catch (err) {
     console.error(err);
+    clearStages();
     setStatus("Something went wrong. Please try again.", true);
     reset(false);
   } finally {
@@ -320,7 +412,8 @@ function showResults(photos) {
         </svg>
         Save
       </a>`;
-    revealOnLoad(tile, tile.querySelector("img"), p.url);
+    // grid tiles load the small copy; the lightbox and Save still use the full photo
+    revealOnLoad(tile, tile.querySelector("img"), p.thumb || p.url);
     const dl = tile.querySelector(".dl");
     dl.href = p.url + "?download=1";
     dl.setAttribute("download", "");
@@ -339,6 +432,8 @@ function reset(clearStatus = true) {
   $("camHint").classList.remove("hidden");
   $("camHint").textContent = "Good light · face the camera";
   $("preview").classList.add("hidden");
+  $("uploadAlt").classList.remove("hidden");
+  clearStages();
   setStep(1);
   if (clearStatus) setStatus("");
   syncMobileBar();

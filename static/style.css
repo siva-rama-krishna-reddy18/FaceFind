@@ -729,6 +729,7 @@ button.loading::before {
   content: ""; width: 16px; height: 16px; flex: none;
   border: 2px solid currentColor; border-right-color: transparent;
   border-radius: 50%; animation: spin 620ms linear infinite;
+  will-change: transform;
 }
 button.loading > svg { display: none; }
 
@@ -751,11 +752,71 @@ button.loading > svg { display: none; }
   content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none;
   background: linear-gradient(to bottom, transparent 42%, rgba(255, 171, 138, .8) 50%, transparent 58%);
   animation: scan 2s ease-in-out infinite;
+  will-change: transform;   /* ditto: composited, so the scan line survives the freeze */
 }
 .camera.scanning .oval { animation: fade 1.6s var(--ease) infinite alternate; }
 .camera.scanning .frame i { animation: fade 1.2s var(--ease) infinite alternate; }
 
 .status:not(:empty) { animation: fade var(--t-base) var(--ease) both; }
+
+/* ----------------------------------------------------------- working panel */
+/* Shown while a selfie is being read and matched. The capture button is hidden
+   at that moment, so without this there is nothing on screen that says "busy"
+   and guests reasonably assume the page has stalled. */
+.working {
+  margin-top: var(--s-4);
+  padding: var(--s-4);
+  background: var(--glass);
+  border: 1px solid var(--glass-br);
+  border-radius: var(--r-md);
+  animation: fade var(--t-base) var(--ease) both;
+}
+.working-head { display: flex; align-items: center; gap: var(--s-3); }
+.working-head b { font-size: 1rem; font-weight: 600; color: var(--ink); }
+
+.spinner {
+  width: 20px; height: 20px; flex: none;
+  border: 2px solid var(--accent-text);
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 620ms linear infinite;
+  will-change: transform;   /* keeps turning while face detection blocks the main thread */
+}
+
+.stages {
+  list-style: none; margin: var(--s-4) 0 0; padding: 0;
+  display: grid; gap: var(--s-2);
+}
+.stages li {
+  display: flex; align-items: center; gap: var(--s-3);
+  font-size: .875rem; color: var(--muted);
+  transition: color var(--t-base) var(--ease);
+}
+.stages li::before {
+  content: ""; width: 15px; height: 15px; flex: none;
+  border-radius: 50%;
+  border: 2px solid var(--glass-hi);
+  transition: background var(--t-base) var(--ease), border-color var(--t-base) var(--ease),
+              box-shadow var(--t-base) var(--ease);
+}
+.stages li.on { color: var(--ink); font-weight: 500; }
+.stages li.on::before {
+  border-color: var(--orange);
+  box-shadow: 0 0 0 4px rgba(240, 138, 36, .18);
+}
+.stages li.done { color: var(--ink-2); }
+.stages li.done::before { background: var(--grad); border-color: transparent; }
+
+@media (prefers-reduced-motion: reduce) {
+  /* The blanket rule above stops every animation after one iteration. For a busy
+     spinner that means the only "still working" signal dies a second in, and the
+     scan line is hidden for these users too - so keep this one turning, slowly.
+     A 20px ring is status, not the kind of large motion reduced-motion guards against. */
+  .spinner {
+    animation-duration: 1.4s !important;
+    animation-iteration-count: infinite !important;
+  }
+}
 
 /* ---------------------------------------------------------- reduced motion */
 @media (prefers-reduced-motion: reduce) {

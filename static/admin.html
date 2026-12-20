@@ -93,7 +93,7 @@
         </div>
       </div>
       <form class="row" id="newEventForm">
-        <input type="text" id="eventName" placeholder="e.g. Priya &amp; Rahul's Wedding" aria-label="Event name">
+        <input type="text" id="eventName" placeholder="Name of the Event" aria-label="Event name">
         <button type="submit">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 5v14M5 12h14"/>
@@ -182,6 +182,58 @@
           </div>
         </div>
       </div>
+    </div>
+
+    <!-- google drive auto-import -->
+    <div class="card" id="gdCard">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M8 3 2 14l3 5 6-11z"/><path d="M8 3h8l6 11H14z"/><path d="M5 19h12l3-5H8z"/>
+            </svg>
+            Automatic import from Google Drive
+          </h2>
+          <p>Sign in once, point each event at a Drive folder, and FaceFind checks it on its own —
+            faces are scanned on the server, so nothing needs to stay open on your laptop.</p>
+        </div>
+        <span class="pill hidden" id="gdAccount"></span>
+      </div>
+
+      <!-- server has no Google credentials yet -->
+      <p class="hint hidden" id="gdSetup">
+        This server has no Google credentials yet. Whoever runs FaceFind needs to set
+        <code>GOOGLE_CLIENT_ID</code> and <code>GOOGLE_CLIENT_SECRET</code> and restart it —
+        see <b>Google Drive setup</b> in the README.
+      </p>
+
+      <!-- configured, not yet connected -->
+      <div class="row hidden" id="gdConnectRow">
+        <button id="gdConnect" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M8 3 2 14l3 5 6-11z"/><path d="M8 3h8l6 11H14z"/><path d="M5 19h12l3-5H8z"/>
+          </svg>
+          Connect Google Drive
+        </button>
+      </div>
+
+      <!-- connected: choose a folder for this event -->
+      <div class="hidden" id="gdFolderRow">
+        <div class="field">
+          <label for="gdFolder">Drive folder for this event</label>
+          <input type="text" id="gdFolder" placeholder="Paste the folder link from Google Drive"
+                 autocomplete="off" spellcheck="false">
+        </div>
+        <div class="row" style="margin-top:var(--s-3)">
+          <button id="gdSave" type="button">Use this folder</button>
+          <button class="secondary hidden" id="gdSyncNow" type="button">Check for new photos now</button>
+          <button class="ghost sm hidden" id="gdUnlink" type="button">Stop auto-import</button>
+          <button class="ghost sm" id="gdDisconnect" type="button">Disconnect Google</button>
+        </div>
+      </div>
+
+      <div class="status" id="gdMsg" aria-live="polite"></div>
+      <p class="hint hidden" id="gdScanner"></p>
     </div>
 
     <!-- folder watching -->
@@ -398,6 +450,165 @@ $("backBtn").onclick = () => {
   loadEvents();
 };
 
+// ---------- Google Drive auto-import
+// Server state arrives from two places: /google/status (is an account connected at
+// all) and the per-event /drive record (which folder, last check, last error).
+let gdStatus = null;
+
+function gdSay(text, kind = "") {
+  const el = $("gdMsg");
+  el.textContent = text;
+  el.className = "status" + (kind ? " " + kind : "");
+}
+
+function gdWhen(iso) {
+  if (!iso) return "not checked yet";
+  const then = new Date(iso + "Z");
+  if (isNaN(then)) return "not checked yet";
+  const secs = Math.max(0, Math.round((Date.now() - then) / 1000));
+  if (secs < 90) return "checked just now";
+  if (secs < 3600) return `checked ${Math.round(secs / 60)} min ago`;
+  return `checked ${then.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+}
+
+function gdRender(drive) {
+  const configured = gdStatus && gdStatus.configured;
+  const connected = gdStatus && gdStatus.connected;
+
+  $("gdSetup").classList.toggle("hidden", !!configured || !!connected);
+  $("gdConnectRow").classList.toggle("hidden", !configured || connected);
+  $("gdFolderRow").classList.toggle("hidden", !connected);
+  $("gdAccount").classList.toggle("hidden", !connected);
+  if (connected) $("gdAccount").textContent = gdStatus.email || "Google account";
+
+  // The scanner is what turns a Drive photo into face data, so say plainly when it is down.
+  const scan = $("gdScanner");
+  if (connected && gdStatus && !gdStatus.scanner_ready) {
+    scan.textContent = `Face scanner unavailable (${gdStatus.scanner_detail}). `
+      + `Photos already here still work; new Drive photos wait until it is back.`;
+    scan.classList.remove("hidden");
+  } else {
+    scan.classList.add("hidden");
+  }
+
+  const linked = drive && drive.folder_id;
+  $("gdSyncNow").classList.toggle("hidden", !linked);
+  $("gdUnlink").classList.toggle("hidden", !linked);
+  $("gdSave").textContent = linked ? "Use a different folder" : "Use this folder";
+
+  if (!connected) { gdSay(""); return; }
+  if (drive && drive.last_error) {
+    gdSay(drive.last_error, "error");
+  } else if (linked) {
+    const every = gdStatus.sync_enabled
+      ? `Checking every ${Math.round(gdStatus.sync_interval)}s`
+      : "Automatic checking is switched off on this server";
+    gdSay(`Watching "${drive.folder_name}" — ${every}, ${gdWhen(drive.last_check)}.`, "ok");
+  } else {
+    gdSay("");
+  }
+}
+
+async function gdLoad() {
+  if (!currentSlug) return;
+  try {
+    gdStatus = await api("/api/admin/google/status");
+    const drive = gdStatus.connected ? await api(`/api/admin/events/${currentSlug}/drive`) : null;
+    $("gdFolder").value = "";
+    gdRender(drive);
+  } catch (err) {
+    gdSay(err.message, "error");
+  }
+}
+
+$("gdConnect").onclick = async () => {
+  const btn = $("gdConnect");
+  btn.disabled = true; btn.classList.add("loading");
+  try {
+    const { url } = await api("/api/admin/google/auth-url", { method: "POST" });
+    // Google refuses to render inside an iframe, so this has to be a real window.
+    const win = window.open(url, "ff-google", "width=520,height=680");
+    gdSay("Finish signing in to Google in the window that opened.");
+    // The popup cannot talk back across origins, so poll until it closes, then re-read state.
+    const timer = setInterval(async () => {
+      if (win && !win.closed) return;
+      clearInterval(timer);
+      await gdLoad();
+      if (gdStatus && gdStatus.connected) gdSay(`Connected as ${gdStatus.email}.`, "ok");
+    }, 800);
+  } catch (err) {
+    gdSay(err.message, "error");
+  } finally {
+    btn.disabled = false; btn.classList.remove("loading");
+  }
+};
+
+$("gdSave").onclick = async () => {
+  const folder = $("gdFolder").value.trim();
+  if (!folder) { gdSay("Paste the Drive folder link first.", "error"); $("gdFolder").focus(); return; }
+  const btn = $("gdSave");
+  btn.disabled = true; btn.classList.add("loading");
+  gdSay("Checking that folder…");
+  try {
+    const drive = await api(`/api/admin/events/${currentSlug}/drive`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ folder }),
+    });
+    $("gdFolder").value = "";
+    gdRender(drive);
+    gdSay(`Linked to "${drive.folder_name}". New photos will appear here on their own.`, "ok");
+    $("gdSyncNow").click();
+  } catch (err) {
+    gdSay(err.message, "error");
+  } finally {
+    btn.disabled = false; btn.classList.remove("loading");
+  }
+};
+
+$("gdSyncNow").onclick = async () => {
+  const btn = $("gdSyncNow");
+  btn.disabled = true; btn.classList.add("loading");
+  gdSay("Looking for new photos…");
+  try {
+    const r = await api(`/api/admin/events/${currentSlug}/drive/sync`, { method: "POST" });
+    gdRender(r);
+    gdSay(
+      r.imported
+        ? `Imported ${r.imported} new photo${r.imported === 1 ? "" : "s"} (${r.faces} face${r.faces === 1 ? "" : "s"} indexed).`
+        : "No new photos in that folder yet.",
+      "ok"
+    );
+    if (r.imported) loadPhotos();
+  } catch (err) {
+    gdSay(err.message, "error");
+  } finally {
+    btn.disabled = false; btn.classList.remove("loading");
+  }
+};
+
+$("gdUnlink").onclick = async () => {
+  if (!confirm("Stop importing photos from Google Drive for this event?\n\nPhotos already imported stay where they are.")) return;
+  try {
+    await api(`/api/admin/events/${currentSlug}/drive`, { method: "DELETE" });
+    await gdLoad();
+    gdSay("Auto-import stopped for this event.", "ok");
+  } catch (err) {
+    gdSay(err.message, "error");
+  }
+};
+
+$("gdDisconnect").onclick = async () => {
+  if (!confirm("Disconnect your Google account?\n\nAuto-import stops for every event. Photos already imported stay where they are.")) return;
+  try {
+    await api("/api/admin/google/disconnect", { method: "POST" });
+    await gdLoad();
+    gdSay("Google account disconnected.", "ok");
+  } catch (err) {
+    gdSay(err.message, "error");
+  }
+};
+
 // ---------- single event
 async function openEvent(slug, name) {
   if (slug !== currentSlug) {
@@ -418,6 +629,7 @@ async function openEvent(slug, name) {
   $("qrDownload").download = `${slug}-qr.gif`;
   show("eventView");
   loadPhotos(true);
+  gdLoad();
   loadFaceModels(); // start downloading models early
 }
 
@@ -459,7 +671,8 @@ async function loadPhotos(animate = false) {
           <path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
         </svg>
       </button>`;
-    revealOnLoad(tile, tile.querySelector("img"), p.url);
+    // grid tiles load the small copy; the lightbox and Save still use the full photo
+    revealOnLoad(tile, tile.querySelector("img"), p.thumb || p.url);
     tile.querySelector(".badge").textContent = `${p.face_count} face${p.face_count === 1 ? "" : "s"}`;
     tile.querySelector(".del").onclick = async () => {
       if (!confirm("Delete this photo?")) return;
