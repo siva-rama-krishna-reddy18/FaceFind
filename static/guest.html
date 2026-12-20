@@ -37,7 +37,7 @@
     <p>Take one quick selfie and we'll pull up every photo you appear in.</p>
   </div>
 
-  <nav class="steps" aria-label="Progress">
+  <nav class="steps" id="steps" aria-label="Progress">
     <span class="step on" id="step1"><span class="dot">1</span> Selfie</span>
     <span class="line"></span>
     <span class="step" id="step2"><span class="dot">2</span> Your photos</span>
@@ -125,6 +125,23 @@ fetch(`/api/events/${slug}`).then(r => r.json()).then(ev => {
 });
 loadFaceModels(); // start downloading in the background
 
+function replay(el, cls) {
+  if (!el) return;
+  el.classList.remove(cls);
+  void el.offsetWidth;
+  el.classList.add(cls);
+}
+
+// Fade each photo in over its shimmering tile once it has decoded.
+function revealOnLoad(tile, img, src) {
+  const done = () => { img.classList.add("ready"); tile.classList.remove("loading"); };
+  img.addEventListener("load", done, { once: true });
+  img.addEventListener("error", done, { once: true });
+  tile.classList.add("loading");
+  img.src = src;
+  if (img.complete) done();
+}
+
 function setStatus(text, isError = false) {
   $("status").textContent = text;
   $("status").className = "status" + (isError ? " error" : "");
@@ -133,10 +150,14 @@ function setStatus(text, isError = false) {
 function setStep(n) {
   $("step1").className = "step" + (n === 1 ? " on" : " done");
   $("step2").className = "step" + (n === 2 ? " on" : "");
+  $("steps").classList.toggle("advanced", n === 2);
 }
 
 function setBusy(busy, label) {
-  for (const b of [$("startCam"), $("snap")]) b.disabled = busy;
+  for (const b of [$("startCam"), $("snap")]) {
+    b.disabled = busy;
+    b.classList.toggle("loading", busy);
+  }
   if (label) setStatus(label);
 }
 
@@ -200,6 +221,7 @@ function showPreview(src) {
 
 async function search(canvas) {
   setBusy(true, "Looking at your face…");
+  document.querySelector(".camera").classList.add("scanning");
   try {
     const descriptor = await getSelfieDescriptor(canvas);
     if (!descriptor) {
@@ -221,12 +243,14 @@ async function search(canvas) {
     reset(false);
   } finally {
     setBusy(false);
+    document.querySelector(".camera").classList.remove("scanning");
   }
 }
 
 function showResults(photos) {
   $("selfieCard").classList.add("hidden");
   $("results").classList.remove("hidden");
+  replay($("results"), "fade-in");
   setStep(2);
   $("resultTitle").textContent = photos.length
     ? `${photos.length} photo${photos.length === 1 ? "" : "s"} of you`
@@ -234,6 +258,7 @@ function showResults(photos) {
 
   const grid = $("grid");
   grid.innerHTML = "";
+  grid.classList.add("stagger");
   if (!photos.length) {
     grid.innerHTML = `
       <div class="empty" style="grid-column:1/-1">
@@ -245,9 +270,10 @@ function showResults(photos) {
       </div>`;
     return;
   }
-  for (const p of photos) {
+  photos.forEach((p, i) => {
     const tile = document.createElement("div");
     tile.className = "tile";
+    tile.style.setProperty("--i", i);
     tile.innerHTML = `
       <a target="_blank" rel="noopener"><img loading="lazy" decoding="async" alt="Event photo you appear in"></a>
       <a class="dl">
@@ -257,17 +283,18 @@ function showResults(photos) {
         Save
       </a>`;
     tile.querySelector("a").href = p.url;
-    tile.querySelector("img").src = p.url;
+    revealOnLoad(tile, tile.querySelector("img"), p.url);
     const dl = tile.querySelector(".dl");
     dl.href = p.url + "?download=1";
     dl.setAttribute("download", "");
     grid.append(tile);
-  }
+  });
 }
 
 function reset(clearStatus = true) {
   $("results").classList.add("hidden");
   $("selfieCard").classList.remove("hidden");
+  replay($("selfieCard"), "fade-in");
   $("camButtons").classList.remove("hidden");
   $("oval").classList.remove("hidden");
   $("camHint").classList.remove("hidden");

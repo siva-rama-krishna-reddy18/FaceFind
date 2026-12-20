@@ -61,8 +61,12 @@
   --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
 
   --ease: cubic-bezier(.2, .8, .3, 1);
+  --ease-out: cubic-bezier(.22, .8, .3, 1);     /* power1.out feel: fast start, soft landing */
+  --ease-spring: cubic-bezier(.34, 1.42, .64, 1); /* slight overshoot, for pops only */
   --t-fast: 140ms;
   --t-base: 220ms;
+  --t-slow: 320ms;
+  --stagger: 35ms;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -576,18 +580,124 @@ button:focus-visible, .btn:focus-visible, input:focus-visible {
   font-size: .75rem; color: var(--muted);
 }
 
-/* ---------------------------------------------------------------- motion */
-.fade-in { animation: fade-in 300ms var(--ease) both; }
-@keyframes fade-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+/* ================================================================ motion
+   Only transform/opacity are animated, so nothing triggers layout.
+   Continuous motion is reserved for genuine ongoing states (watching a
+   folder, uploading, scanning a face) — never for decoration.
+   ====================================================================== */
+@keyframes rise    { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes pop     { from { opacity: 0; transform: scale(.92); }      to { opacity: 1; transform: none; } }
+@keyframes fade    { from { opacity: 0; }                             to { opacity: 1; } }
+@keyframes spin    { to { transform: rotate(360deg); } }
+@keyframes shimmer { from { background-position: 180% 0; } to { background-position: -180% 0; } }
+@keyframes scan    { 0% { transform: translateY(-100%); } 100% { transform: translateY(100%); } }
+@keyframes shake {
+  10%, 90% { transform: translateX(-2px); }
+  20%, 80% { transform: translateX(3px); }
+  30%, 50%, 70% { transform: translateX(-5px); }
+  40%, 60% { transform: translateX(5px); }
+}
 
+/* view entrance */
+.fade-in { animation: rise var(--t-slow) var(--ease-out) both; }
+
+/* staggered children — JS sets --i on each item; the cap keeps long lists snappy */
+.stagger > * {
+  animation: rise 300ms var(--ease-out) both;
+  animation-delay: calc(min(var(--i, 0), 14) * var(--stagger));
+}
+
+/* section-by-section reveal inside a view */
+.fade-in > .card { animation: rise var(--t-slow) var(--ease-out) both; }
+.fade-in > .card:nth-of-type(1) { animation-delay:  60ms; }
+.fade-in > .card:nth-of-type(2) { animation-delay: 120ms; }
+.fade-in > .card:nth-of-type(3) { animation-delay: 180ms; }
+.fade-in > .card:nth-of-type(4) { animation-delay: 240ms; }
+
+/* login: wrong password */
+.shake { animation: shake 420ms var(--ease) both; }
+
+/* buttons: inline spinner for in-flight actions */
+/* a busy button is engaged, not inactive: keep full opacity so the label
+   stays at its verified contrast instead of inheriting :disabled's .5 */
+button.loading { pointer-events: none; opacity: 1; }
+button.loading::before {
+  content: ""; width: 15px; height: 15px; flex: none;
+  border: 2px solid currentColor; border-right-color: transparent;
+  border-radius: 50%; opacity: .9;
+  animation: spin 620ms linear infinite;
+}
+button.loading > svg { display: none; }
+
+/* copy-link confirmation */
+.popped { animation: pop 260ms var(--ease-spring) both; }
+
+/* event rows lift slightly under the pointer */
+.event-list li { transition: transform var(--t-fast) var(--ease); }
+.event-list li:hover { transform: translateX(3px); }
+.event-avatar { transition: transform var(--t-base) var(--ease-spring), background var(--t-fast) var(--ease); }
+.event-list a:hover .event-avatar { transform: scale(1.08); background: var(--brand-100); }
+
+/* QR panel entrance */
+.qr-box img { animation: pop 360ms var(--ease-spring) both; }
+
+/* photos fade in as they decode, over a shimmering placeholder */
+.tile.loading {
+  background-image: linear-gradient(100deg, var(--surface-2) 30%, var(--surface-3) 50%, var(--surface-2) 70%);
+  background-size: 300% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+.tile img { opacity: 0; transition: opacity var(--t-base) var(--ease); }
+.tile img.ready { opacity: 1; }
+
+/* upload bar: moving stripes while work is in flight */
+.progress.active > div {
+  background-image: linear-gradient(100deg,
+    rgba(255,255,255,0) 30%, rgba(255,255,255,.45) 50%, rgba(255,255,255,0) 70%),
+    linear-gradient(90deg, var(--brand-500), var(--brand-600));
+  background-size: 300% 100%, 100% 100%;
+  animation: shimmer 1.2s linear infinite;
+}
+
+/* guest: step indicator */
+.steps .dot { transition: background var(--t-base) var(--ease), color var(--t-base) var(--ease); }
+.steps .step.on .dot { animation: pop 320ms var(--ease-spring) both; }
+.steps .line { position: relative; overflow: hidden; }
+.steps .line::after {
+  content: ""; position: absolute; inset: 0;
+  background: var(--brand-600);
+  transform: scaleX(0); transform-origin: left;
+  transition: transform 420ms var(--ease-out);
+}
+.steps.advanced .line::after { transform: scaleX(1); }
+
+/* guest: sweeping scan line while a face is being matched */
+.camera.scanning::before {
+  content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none;
+  background: linear-gradient(to bottom,
+    transparent 44%, rgba(59, 130, 246, .55) 50%, transparent 56%);
+  animation: scan 1.8s ease-in-out infinite;
+}
+.camera.scanning .oval { animation: fade 1.4s var(--ease) infinite alternate; }
+
+/* status text arriving */
+.status:not(:empty) { animation: fade var(--t-base) var(--ease) both; }
+
+/* ------------------------------------------------- reduced motion: opt out
+   Delays are zeroed too, otherwise staggered items sit invisible (fill: both)
+   for the length of their delay before snapping in. */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: .001ms !important;
+    animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: .001ms !important;
+    transition-delay: 0ms !important;
     scroll-behavior: auto !important;
   }
-  .tile:hover { transform: none; }
+  .tile:hover, .event-list li:hover { transform: none; }
+  .camera.scanning::before { display: none; }
+  .tile img { opacity: 1; }
 }
 
 /* ---------------------------------------------------------------- responsive */

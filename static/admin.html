@@ -276,8 +276,27 @@ async function api(path, opts = {}) {
   return data;
 }
 
+// Re-adding an animation class only replays it after a reflow.
+function replay(el, cls) {
+  if (!el) return;
+  el.classList.remove(cls);
+  void el.offsetWidth;
+  el.classList.add(cls);
+}
+
+// Fade an image in over its shimmering tile once the bytes have decoded.
+function revealOnLoad(tile, img, src) {
+  const done = () => { img.classList.add("ready"); tile.classList.remove("loading"); };
+  img.addEventListener("load", done, { once: true });
+  img.addEventListener("error", done, { once: true });
+  tile.classList.add("loading");
+  img.src = src;
+  if (img.complete) done();
+}
+
 function show(view) {
   ["loginCard", "eventsView", "eventView"].forEach(v => $(v).classList.toggle("hidden", v !== view));
+  replay($(view), "fade-in");
   const signedIn = view !== "loginCard";
   $("logoutBtn").classList.toggle("hidden", !signedIn);
   $("rolePill").classList.toggle("hidden", !signedIn);
@@ -291,6 +310,7 @@ $("loginForm").onsubmit = async e => {
   password = $("pw").value;
   $("loginMsg").textContent = "";
   btn.disabled = true;
+  btn.classList.add("loading");
   try {
     await api("/api/admin/check", { method: "POST" });
     sessionStorage.setItem("ff_pw", password);
@@ -298,8 +318,10 @@ $("loginForm").onsubmit = async e => {
     loadEvents();
   } catch (err) {
     $("loginMsg").textContent = err.message;
+    replay($("loginCard").querySelector(".card"), "shake");
   } finally {
     btn.disabled = false;
+    btn.classList.remove("loading");
   }
 };
 
@@ -314,9 +336,11 @@ async function loadEvents() {
   const events = await api("/api/admin/events");
   const list = $("eventList");
   list.innerHTML = "";
+  list.classList.add("stagger");
   $("noEvents").classList.toggle("hidden", events.length > 0);
-  for (const ev of events) {
+  events.forEach((ev, i) => {
     const li = document.createElement("li");
+    li.style.setProperty("--i", i);
 
     const a = document.createElement("a");
     a.href = "#";
@@ -335,7 +359,7 @@ async function loadEvents() {
 
     li.append(a, span);
     list.append(li);
-  }
+  });
   show("eventsView");
 }
 
@@ -377,7 +401,7 @@ async function openEvent(slug, name) {
   $("qrDownload").href = dataUrl;
   $("qrDownload").download = `${slug}-qr.gif`;
   show("eventView");
-  loadPhotos();
+  loadPhotos(true);
   loadFaceModels(); // start downloading models early
 }
 
@@ -390,19 +414,24 @@ $("copyLink").onclick = async () => {
   } catch {
     btn.textContent = "Press Ctrl+C";
   }
+  replay(btn, "popped");
   setTimeout(() => { btn.innerHTML = original; }, 1600);
 };
 
-async function loadPhotos() {
+// animate only when the grid is first painted for an event — re-running the
+// stagger on every upload refresh would be noise, not feedback.
+async function loadPhotos(animate = false) {
   const photos = await api(`/api/admin/events/${currentSlug}/photos`);
   photos.forEach(p => p.source_key && knownKeys.add(p.source_key));
   $("photoCount").textContent = photos.length;
   $("noPhotos").classList.toggle("hidden", photos.length > 0);
   const grid = $("photoGrid");
   grid.innerHTML = "";
-  for (const p of photos) {
+  grid.classList.toggle("stagger", animate);
+  photos.forEach((p, i) => {
     const tile = document.createElement("div");
     tile.className = "tile";
+    tile.style.setProperty("--i", i);
     tile.innerHTML = `
       <img loading="lazy" decoding="async" alt="">
       <span class="badge"></span>
@@ -412,7 +441,7 @@ async function loadPhotos() {
           <path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
         </svg>
       </button>`;
-    tile.querySelector("img").src = p.url;
+    revealOnLoad(tile, tile.querySelector("img"), p.url);
     tile.querySelector(".badge").textContent = `${p.face_count} face${p.face_count === 1 ? "" : "s"}`;
     tile.querySelector(".del").onclick = async () => {
       if (!confirm("Delete this photo?")) return;
@@ -420,7 +449,7 @@ async function loadPhotos() {
       loadPhotos();
     };
     grid.append(tile);
-  }
+  });
 }
 
 $("deleteEvent").onclick = async () => {
@@ -470,6 +499,7 @@ async function processQueue() {
   busy = true;
   $("uploadBox").classList.remove("hidden");
   const msg = $("uploadMsg"), bar = $("bar");
+  bar.parentElement.classList.add("active");
   msg.className = "status";
   msg.textContent = "Loading face recognition (first time takes a few seconds)…";
   await loadFaceModels();
@@ -500,6 +530,7 @@ async function processQueue() {
     (batchFailed ? `, ${batchFailed} failed (see browser console).` : ".");
   batchTotal = batchDone = batchFailed = batchFaces = 0;
   busy = false;
+  bar.parentElement.classList.remove("active");
   loadPhotos();
 }
 
