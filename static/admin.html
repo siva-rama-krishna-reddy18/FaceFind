@@ -2,18 +2,22 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light dark">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#07070b">
 <title>FaceFind · Organizer</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/style.css">
 <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="/static/face.js"></script>
+<script src="/static/ui.js"></script>
 </head>
 <body>
+
+<div class="aurora" aria-hidden="true"><span></span><span></span><span></span></div>
 
 <!-- ============================================================ topbar -->
 <header class="topbar">
@@ -38,15 +42,16 @@
   </div>
 </header>
 
-<main class="wrap" id="main">
+<main class="wrap">
 
   <!-- ========================================================== login -->
   <div id="loginCard">
-    <div class="wrap narrow" style="padding:var(--s-7) 0 0">
+    <div class="narrow" style="margin:0 auto">
       <div class="page-head" style="text-align:center">
-        <h1>Organizer sign in</h1>
-        <p style="margin-inline:auto">Upload your event photos, share one QR code, and let every guest find
-          the pictures they appear in.</p>
+        <span class="eyebrow">Event photo finder</span>
+        <h1 class="display">Every guest<br>finds themselves.</h1>
+        <p class="lede" style="margin-inline:auto">Upload the night's photos once. Share a single QR code.
+          Everyone walks away with the shots they're actually in.</p>
       </div>
       <div class="card">
         <form id="loginForm" class="stack" autocomplete="on">
@@ -58,20 +63,21 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
             </svg>
-            Sign in
+            Enter studio
           </button>
         </form>
         <div class="status error" id="loginMsg" role="alert"></div>
       </div>
-      <p class="footnote">Guest selfies are never uploaded — only an anonymous face-match code is sent.</p>
+      <p class="footnote">Guest selfies never leave their phone — only an anonymous face-match code is sent.</p>
     </div>
   </div>
 
   <!-- ========================================================== events -->
   <div id="eventsView" class="hidden fade-in">
     <div class="page-head">
-      <h1>Events</h1>
-      <p>Each event gets its own photo library and shareable QR code.</p>
+      <span class="eyebrow">Your workspace</span>
+      <h1 class="display">Events</h1>
+      <p class="lede">Each event keeps its own photo library and shareable code.</p>
     </div>
 
     <div class="card">
@@ -83,7 +89,7 @@
             </svg>
             New event
           </h2>
-          <p>Name it after the occasion so guests recognise it.</p>
+          <p>Name it after the occasion so guests recognise it instantly.</p>
         </div>
       </div>
       <form class="row" id="newEventForm">
@@ -92,7 +98,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 5v14M5 12h14"/>
           </svg>
-          Create event
+          Create
         </button>
       </form>
     </div>
@@ -108,7 +114,7 @@
       </div>
       <ul class="event-list" id="eventList"></ul>
       <div class="empty hidden" id="noEvents">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <rect x="3" y="3" width="18" height="18" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6"/><circle cx="8.5" cy="8.5" r="1.5"/>
         </svg>
         <strong>No events yet</strong>
@@ -119,7 +125,7 @@
 
   <!-- ====================================================== one event -->
   <div id="eventView" class="hidden fade-in">
-    <div class="row between" style="margin-bottom:var(--s-4)">
+    <div class="row" style="margin-bottom:var(--s-5)">
       <button class="secondary sm" id="backBtn" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M19 12H5M12 19l-7-7 7-7"/>
@@ -129,8 +135,13 @@
     </div>
 
     <div class="page-head">
-      <h1 id="evTitle"></h1>
-      <p>Share the code below, keep uploading, and guests see new photos the moment they're scanned.</p>
+      <span class="eyebrow">Live event</span>
+      <h1 class="display" id="evTitle"></h1>
+      <div class="stats">
+        <div class="stat"><b id="statPhotos">0</b><span>Photos</span></div>
+        <div class="stat"><b id="statFaces">0</b><span>Faces indexed</span></div>
+        <div class="stat"><b id="statStatus">Ready</b><span>Status</span></div>
+      </div>
     </div>
 
     <!-- QR / share -->
@@ -145,7 +156,7 @@
         </h2>
       </div>
       <div class="qr-box">
-        <img id="qrImg" alt="QR code linking guests to this event">
+        <div class="qr-shell"><img id="qrImg" alt="QR code linking guests to this event"></div>
         <div class="qr-meta">
           <span class="label">Guest link</span>
           <code id="guestUrl"></code>
@@ -183,7 +194,7 @@
             </svg>
             Live upload from camera folder
           </h2>
-          <p>Point FaceFind at the folder your camera writes to. New shots upload automatically every few
+          <p>Point FaceFind at the folder your camera writes to. New shots upload themselves every few
             seconds while this tab stays open.</p>
         </div>
       </div>
@@ -222,7 +233,7 @@
       </div>
       <label class="drop" id="drop">
         <input type="file" id="fileInput" accept="image/jpeg,image/png,image/webp" multiple hidden>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M12 16V4M7 9l5-5 5 5"/><path d="M3 16v2a3 3 0 0 0 3 3h12a3 3 0 0 0 3-3v-2"/>
         </svg>
         <strong>Drop photos here</strong>
@@ -253,7 +264,7 @@
       </div>
       <div class="grid" id="photoGrid"></div>
       <div class="empty hidden" id="noPhotos">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m3 16 5-5 4 4 3-3 6 6"/>
         </svg>
         <strong>No photos yet</strong>
@@ -262,6 +273,29 @@
     </div>
   </div>
 </main>
+
+<!-- ========================================================== lightbox -->
+<div class="lightbox hidden" id="lightbox" role="dialog" aria-modal="true" aria-label="Photo viewer">
+  <img id="lbImg" alt="">
+  <button class="lb-btn lb-close" id="lbClose" type="button" aria-label="Close viewer">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+  </button>
+  <button class="lb-btn lb-prev" id="lbPrev" type="button" aria-label="Previous photo">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+  </button>
+  <button class="lb-btn lb-next" id="lbNext" type="button" aria-label="Next photo">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+  </button>
+  <div class="lb-bar">
+    <span class="lb-count" id="lbCount"></span>
+    <a class="btn sm" id="lbSave" download>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>
+      </svg>
+      Save
+    </a>
+  </div>
+</div>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -274,24 +308,6 @@ async function api(path, opts = {}) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
   return data;
-}
-
-// Re-adding an animation class only replays it after a reflow.
-function replay(el, cls) {
-  if (!el) return;
-  el.classList.remove(cls);
-  void el.offsetWidth;
-  el.classList.add(cls);
-}
-
-// Fade an image in over its shimmering tile once the bytes have decoded.
-function revealOnLoad(tile, img, src) {
-  const done = () => { img.classList.add("ready"); tile.classList.remove("loading"); };
-  img.addEventListener("load", done, { once: true });
-  img.addEventListener("error", done, { once: true });
-  tile.classList.add("loading");
-  img.src = src;
-  if (img.complete) done();
 }
 
 function show(view) {
@@ -424,6 +440,8 @@ async function loadPhotos(animate = false) {
   const photos = await api(`/api/admin/events/${currentSlug}/photos`);
   photos.forEach(p => p.source_key && knownKeys.add(p.source_key));
   $("photoCount").textContent = photos.length;
+  $("statPhotos").textContent = photos.length;
+  $("statFaces").textContent = photos.reduce((n, p) => n + p.face_count, 0);
   $("noPhotos").classList.toggle("hidden", photos.length > 0);
   const grid = $("photoGrid");
   grid.innerHTML = "";
@@ -448,6 +466,7 @@ async function loadPhotos(animate = false) {
       await api(`/api/admin/photos/${p.id}`, { method: "DELETE" });
       loadPhotos();
     };
+    bindTile(tile, photos, i);
     grid.append(tile);
   });
 }
@@ -500,6 +519,7 @@ async function processQueue() {
   $("uploadBox").classList.remove("hidden");
   const msg = $("uploadMsg"), bar = $("bar");
   bar.parentElement.classList.add("active");
+  $("statStatus").textContent = "Uploading";
   msg.className = "status";
   msg.textContent = "Loading face recognition (first time takes a few seconds)…";
   await loadFaceModels();
@@ -531,6 +551,7 @@ async function processQueue() {
   batchTotal = batchDone = batchFailed = batchFaces = 0;
   busy = false;
   bar.parentElement.classList.remove("active");
+  $("statStatus").textContent = watchTimer ? "Watching" : "Ready";
   loadPhotos();
 }
 
@@ -551,6 +572,7 @@ $("watchBtn").onclick = async () => {
   } catch { return; } // user cancelled
   $("watchBtn").classList.add("hidden");
   $("stopBtn").classList.remove("hidden");
+  $("statStatus").textContent = "Watching";
   try { wakeLock = await navigator.wakeLock?.request("screen"); } catch {}
   await scanFolder();
   watchTimer = setInterval(scanFolder, 4000);
@@ -563,6 +585,7 @@ function stopWatching(note = "Stopped watching.") {
   wakeLock?.release().catch(() => {}); wakeLock = null;
   $("watchBtn").classList.remove("hidden");
   $("stopBtn").classList.add("hidden");
+  $("statStatus").textContent = busy ? "Uploading" : "Ready";
   if (note) { $("watchMsg").className = "status"; $("watchMsg").textContent = note; }
 }
 

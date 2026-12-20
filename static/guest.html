@@ -3,20 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#2563eb">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#07070b">
 <title>Find your photos · FaceFind</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/style.css">
 <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js"></script>
 <script src="/static/face.js"></script>
+<script src="/static/ui.js"></script>
 </head>
-<body>
+<body class="has-mobilebar">
+
+<div class="aurora" aria-hidden="true"><span></span><span></span><span></span></div>
 
 <header class="topbar">
-  <div class="topbar-inner" style="max-width:480px">
+  <div class="topbar-inner" style="max-width:520px">
     <span class="brand">
       <span class="brand-mark" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -27,14 +30,15 @@
       FaceFind
     </span>
     <span class="spacer"></span>
-    <span class="pill live">Live event</span>
+    <span class="pill live">Live</span>
   </div>
 </header>
 
 <main class="wrap narrow">
   <div class="page-head">
-    <h1 id="eventName">Find your photos</h1>
-    <p>Take one quick selfie and we'll pull up every photo you appear in.</p>
+    <span class="eyebrow">You're invited</span>
+    <h1 class="display" id="eventName">Find your photos</h1>
+    <p class="lede">One quick selfie and we'll pull up every shot you appear in.</p>
   </div>
 
   <nav class="steps" id="steps" aria-label="Progress">
@@ -49,6 +53,7 @@
       <video id="video" playsinline muted class="hidden"></video>
       <img id="preview" class="hidden" alt="Your selfie">
       <div class="oval" id="oval"></div>
+      <div class="frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
       <span class="camera-hint" id="camHint">Good light · face the camera</span>
     </div>
 
@@ -76,7 +81,7 @@
       </button>
     </div>
 
-    <p style="text-align:center;margin:var(--s-3) 0 0">
+    <p style="text-align:center;margin:var(--s-2) 0 0">
       <label class="linklike">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m3 16 5-5 4 4 3-3 6 6"/>
@@ -115,6 +120,34 @@
   <p class="footnote">Powered by FaceFind</p>
 </main>
 
+<!-- phone-only sticky action, mirrors whichever capture button is active -->
+<div class="mobilebar" id="mobilebar">
+  <button class="block" id="mobileAction" type="button">Open camera</button>
+</div>
+
+<!-- ========================================================== lightbox -->
+<div class="lightbox hidden" id="lightbox" role="dialog" aria-modal="true" aria-label="Photo viewer">
+  <img id="lbImg" alt="">
+  <button class="lb-btn lb-close" id="lbClose" type="button" aria-label="Close viewer">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+  </button>
+  <button class="lb-btn lb-prev" id="lbPrev" type="button" aria-label="Previous photo">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+  </button>
+  <button class="lb-btn lb-next" id="lbNext" type="button" aria-label="Next photo">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+  </button>
+  <div class="lb-bar">
+    <span class="lb-count" id="lbCount"></span>
+    <a class="btn sm" id="lbSave" download>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>
+      </svg>
+      Save
+    </a>
+  </div>
+</div>
+
 <script>
 const $ = id => document.getElementById(id);
 const slug = location.pathname.split("/").filter(Boolean).pop();
@@ -124,23 +157,6 @@ fetch(`/api/events/${slug}`).then(r => r.json()).then(ev => {
   if (ev.name) { $("eventName").textContent = ev.name; document.title = `${ev.name} – find your photos`; }
 });
 loadFaceModels(); // start downloading in the background
-
-function replay(el, cls) {
-  if (!el) return;
-  el.classList.remove(cls);
-  void el.offsetWidth;
-  el.classList.add(cls);
-}
-
-// Fade each photo in over its shimmering tile once it has decoded.
-function revealOnLoad(tile, img, src) {
-  const done = () => { img.classList.add("ready"); tile.classList.remove("loading"); };
-  img.addEventListener("load", done, { once: true });
-  img.addEventListener("error", done, { once: true });
-  tile.classList.add("loading");
-  img.src = src;
-  if (img.complete) done();
-}
 
 function setStatus(text, isError = false) {
   $("status").textContent = text;
@@ -153,17 +169,36 @@ function setStep(n) {
   $("steps").classList.toggle("advanced", n === 2);
 }
 
+/* The sticky phone bar always drives whichever capture button is live, so
+   there is only ever one source of truth for the primary action. */
+function syncMobileBar() {
+  const target = !$("shootButtons").classList.contains("hidden") ? $("snap")
+               : !$("camButtons").classList.contains("hidden")   ? $("startCam")
+               : null;
+  const bar = $("mobilebar"), btn = $("mobileAction");
+  const resultsOpen = !$("results").classList.contains("hidden");
+  bar.classList.toggle("hidden", resultsOpen || !target);
+  document.body.classList.toggle("has-mobilebar", !resultsOpen && !!target);
+  if (!target) return;
+  btn.textContent = target.textContent.trim();
+  btn.disabled = target.disabled;
+  btn.classList.toggle("loading", target.classList.contains("loading"));
+  btn.onclick = () => target.click();
+}
+
 function setBusy(busy, label) {
   for (const b of [$("startCam"), $("snap")]) {
     b.disabled = busy;
     b.classList.toggle("loading", busy);
   }
   if (label) setStatus(label);
+  syncMobileBar();
 }
 
 function needConsent() {
   if ($("consent").checked) return false;
   setStatus("Please tick the box above first.", true);
+  replay($("selfieCard").querySelector(".consent"), "shake");
   return true;
 }
 
@@ -179,6 +214,7 @@ $("startCam").onclick = async () => {
     $("camButtons").classList.add("hidden"); $("shootButtons").classList.remove("hidden");
     $("camHint").textContent = "Center your face in the oval";
     setStatus("Looking good — tap “Take selfie” when you're ready.");
+    syncMobileBar();
   } catch (err) {
     console.error(err);
     setStatus("Couldn't open the camera. Use “Upload a photo of yourself” below instead.", true);
@@ -210,6 +246,7 @@ function stopCamera() {
   stream = null;
   $("video").classList.add("hidden");
   $("shootButtons").classList.add("hidden");
+  syncMobileBar();
 }
 
 function showPreview(src) {
@@ -262,12 +299,13 @@ function showResults(photos) {
   if (!photos.length) {
     grid.innerHTML = `
       <div class="empty" style="grid-column:1/-1">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
         </svg>
         <strong>Nothing matched yet</strong>
         <p>Try a clearer selfie, or check back later — the organizer may still be uploading photos.</p>
       </div>`;
+    syncMobileBar();
     return;
   }
   photos.forEach((p, i) => {
@@ -275,20 +313,21 @@ function showResults(photos) {
     tile.className = "tile";
     tile.style.setProperty("--i", i);
     tile.innerHTML = `
-      <a target="_blank" rel="noopener"><img loading="lazy" decoding="async" alt="Event photo you appear in"></a>
+      <img loading="lazy" decoding="async" alt="Event photo you appear in">
       <a class="dl">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>
         </svg>
         Save
       </a>`;
-    tile.querySelector("a").href = p.url;
     revealOnLoad(tile, tile.querySelector("img"), p.url);
     const dl = tile.querySelector(".dl");
     dl.href = p.url + "?download=1";
     dl.setAttribute("download", "");
+    bindTile(tile, photos, i);
     grid.append(tile);
   });
+  syncMobileBar();
 }
 
 function reset(clearStatus = true) {
@@ -302,8 +341,11 @@ function reset(clearStatus = true) {
   $("preview").classList.add("hidden");
   setStep(1);
   if (clearStatus) setStatus("");
+  syncMobileBar();
 }
 $("retry").onclick = () => reset();
+
+syncMobileBar();
 </script>
 </body>
 </html>
